@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title>Chat</title>
+  <style>
+    .chat-box { border: 1px solid #ccc; height: 360px; padding: 12px; overflow-y: auto; }
+    .msg-user { color: blue; margin: 6px 0; }
+    .msg-bot { color: green; margin: 6px 0; }
+    .row { margin-top: 10px; display: flex; gap: 10px; }
+    input { flex: 1; padding: 10px; }
+    button { padding: 10px 18px; }
+  </style>
+</head>
+<body>
+  <h1>Chat</h1>
+
+  <div id="chatBox" class="chat-box"></div>
+
+  <!-- 重要：csrf_token はテンプレート内に必ず置く -->
+  <form id="chatForm" method="post">
+    {% csrf_token %}
+    <div class="row">
+      <input id="messageInput" type="text" placeholder="メッセージを入力" autocomplete="off" />
+      <button type="submit">送信</button>
+    </div>
+  </form>
+
+  <script>
+    const chatBox = document.getElementById("chatBox");
+    const form = document.getElementById("chatForm");
+    const input = document.getElementById("messageInput");
+
+    function appendMessage(text, cls) {
+      const p = document.createElement("p");
+      p.className = cls;
+      p.textContent = text;
+      chatBox.appendChild(p);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function getCsrfToken() {
+      // form内の hidden input から取る（教材のcsrf_tokenの流れを壊さない）
+      const el = document.querySelector('input[name="csrfmiddlewaretoken"]');
+      return el ? el.value : "";
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const msg = input.value.trim();
+      if (!msg) return;
+
+      appendMessage("あなた: " + msg, "msg-user");
+      input.value = "";
+
+      try {
+        const res = await fetch("{% url 'chat:api_reply' %}", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+            "X-CSRFToken": getCsrfToken(),
+          },
+          body: new URLSearchParams({ message: msg }),
+        });
+
+        if (!res.ok) {
+          appendMessage("Bot: 通信エラー（" + res.status + "）", "msg-bot");
+          return;
+        }
+
+        const data = await res.json();
+        appendMessage("Bot: " + data.reply, "msg-bot");
+
+      } catch (err) {
+        appendMessage("Bot: 通信エラー TypeError: Failed to fetch", "msg-bot");
+      }
+    });
+  </script>
+</body>
+</html>
